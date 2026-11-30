@@ -28,9 +28,8 @@ final class ApiTest extends TestCase
         ]);
     }
 
-    public function test_guest_cannot_access_users_or_calificaciones(): void
+    public function test_guest_cannot_access_protected_user_or_calificacion_routes(): void
     {
-        $this->postJson('/api/v1/users', $this->memberData())->assertUnauthorized();
         $this->getJson('/api/v1/users')->assertUnauthorized();
         $this->getJson('/api/v1/users/member')->assertUnauthorized();
         $this->patchJson('/api/v1/users/member')->assertUnauthorized();
@@ -41,6 +40,20 @@ final class ApiTest extends TestCase
         $this->putJson('/api/v1/calificaciones/12')->assertUnauthorized();
         $this->deleteJson('/api/v1/calificaciones/12')->assertUnauthorized();
         $this->assertDatabaseEmpty('users');
+    }
+
+    public function test_guest_can_register_a_member_account_in_an_empty_database(): void
+    {
+        $this->assertDatabaseEmpty('users');
+
+        $this->postJson('/api/v1/users', $this->memberData() + ['role' => 'ADMIN', 'status' => 'ACTIVE'])
+            ->assertCreated()
+            ->assertJsonPath('data.role', 'MEMBER')
+            ->assertJsonPath('data.status', 'PENDING')
+            ->assertJsonMissingPath('data.password');
+
+        $this->assertDatabaseHas('users', ['id' => 'member', 'role' => 'MEMBER', 'status' => 'PENDING']);
+        $this->postJson('/api/v1/users', $this->memberData())->assertConflict();
     }
 
     public function test_admin_activates_changes_role_and_deletes_account(): void
@@ -155,7 +168,7 @@ final class ApiTest extends TestCase
     public function test_user_writes_validate_input_and_check_unique_email_and_id(): void
     {
         $headers = $this->bearer($this->adminToken());
-        $this->postJson('/api/v1/users', [], $headers)
+        $this->postJson('/api/v1/users')
             ->assertUnprocessable()->assertJsonValidationErrors(['id', 'name', 'email', 'password']);
         $this->postJson('/api/v1/users', $this->memberData(), $headers)->assertCreated();
         $this->postJson('/api/v1/users', array_replace($this->memberData(), ['email' => 'other@example.test']), $headers)
@@ -235,6 +248,7 @@ final class ApiTest extends TestCase
         $this->assertSame('/api/v1', $specification['servers'][0]['url']);
         $this->assertSame('bearer', $specification['components']['securitySchemes']['bearerAuth']['scheme']);
         $this->assertSame([], $specification['paths']['/login']['post']['security']);
+        $this->assertSame([], $specification['paths']['/users']['post']['security']);
     }
 
     #[TestWith(['/api/docs/'])]
