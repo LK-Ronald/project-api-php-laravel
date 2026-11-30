@@ -17,11 +17,153 @@ php artisan api:create-admin admin "Administrador inicial" admin@example.test
 php artisan serve
 ```
 
-El comando pide la contraseña de forma oculta. Abre [Swagger UI](http://localhost:8000/api/v1/docs), ejecuta `POST /api/v1/login` con el correo y la contraseña, y pega el valor de `access_token` en **Authorize**. En otros clientes, envía `Authorization: Bearer <token>`. Por defecto, el JWT dura 15 minutos. `JWT_TTL` ajusta la duración en segundos. La [especificación OpenAPI](http://localhost:8000/api/v1/docs/openapi.json) incluye ejemplos de respuestas y los esquemas de las solicitudes.
+El comando pide la contraseña de forma oculta. Los ejemplos siguientes apuntan a Render. Para probar la API local, cambia el origen de cada URL por `http://localhost:8000`.
 
-- Las cuentas se crean con `POST /api/v1/users` usando el token de una cuenta activa. Reciben el rol `MEMBER` y quedan en estado `PENDING`.
-- Un administrador activa la cuenta con `PATCH /api/v1/users/{user}` y el cuerpo `{"status":"ACTIVE"}`. También puede cambiar su rol o eliminarla.
-- Cualquier cuenta activa puede listar, consultar, crear, actualizar y eliminar calificaciones.
+### 1. Estructura de las operaciones
+
+Las rutas se agregan a la URL base de la API, que termina en `/api/v1`. Todos los comandos de usuarios y calificaciones envían `Authorization: Bearer <JWT>` y `Accept: application/json`. Las operaciones con cuerpo también envían `Content-Type: application/json`.
+
+| Entidad | Operación | Método y ruta | Cuerpo JSON | Respuesta |
+| --- | --- | --- | --- | --- |
+| Usuarios | Listar | `GET /users` | — | `200`, lista en `data` |
+| Usuarios | Crear | `POST /users` | `id`, `name`, `email`, `password` | `201`, objeto en `data` |
+| Usuarios | Consultar | `GET /users/{user}` | — | `200`, objeto en `data` |
+| Usuarios | Actualizar | `PUT /users/{user}` | Campos de usuario a modificar | `200`, objeto en `data` |
+| Usuarios | Actualizar | `PATCH /users/{user}` | Campos de usuario a modificar | `200`, objeto en `data` |
+| Usuarios | Eliminar | `DELETE /users/{user}` | — | `204`, sin cuerpo |
+| Calificaciones | Listar | `GET /calificaciones` | — | `200`, lista en `data` |
+| Calificaciones | Crear | `POST /calificaciones` | `id` y todos los campos de la calificación | `201`, objeto en `data` |
+| Calificaciones | Consultar | `GET /calificaciones/{calificacion}` | — | `200`, objeto en `data` |
+| Calificaciones | Actualizar | `PUT /calificaciones/{calificacion}` | Todos los campos de la calificación excepto `id` | `200`, objeto en `data` |
+| Calificaciones | Actualizar | `PATCH /calificaciones/{calificacion}` | Todos los campos de la calificación excepto `id` | `200`, objeto en `data` |
+| Calificaciones | Eliminar | `DELETE /calificaciones/{calificacion}` | — | `204`, sin cuerpo |
+
+- **Usuarios.** `{user}` es el identificador de texto del usuario (de 1 a 100 caracteres, sin barras ni caracteres nulos). Los ejemplos usan un UUID válido. `PUT` y `PATCH` aceptan `name`, `email` y `password`. El titular puede editar su propio perfil. Un administrador puede editar cualquier perfil, cambiar `role` o `status` y eliminar usuarios.
+- **Calificaciones.** `{calificacion}` es un entero no negativo. Los campos obligatorios de creación y actualización son `estudiante`, `docente`, `asignatura`, `carrera`, `universidad`, `periodo`, `actividadEvaluada` y `nota`. Los campos distintos de la nota y el identificador son cadenas. Estudiante y docente requieren al menos 3 bytes después de quitar espacios de los extremos. El período requiere de 1 a 20 caracteres. La nota es un número de 0 a 5 con hasta dos decimales. En la creación también se envía `id`.
+
+### 2. Ejemplos en cURL
+
+Ejecuta los comandos en PowerShell. Prueba cada entidad de arriba abajo para trabajar con el registro que acabas de crear. Usa identificadores y correos disponibles en el entorno donde hagas las pruebas. Los ejemplos usan la API desplegada en Render. Pega el valor de `access_token` en lugar de `PEGA_AQUI_EL_JWT` dentro de cada comando protegido. Usa una cuenta administradora activa para ejecutar toda la secuencia de usuarios.
+
+#### Obtener el JWT
+
+Sustituye el correo y la contraseña ficticios por las credenciales de esa cuenta. La respuesta `200` incluye `access_token` y `expires_in`, la duración del token en segundos.
+
+```powershell
+'{"email":"admin@example.com","password":"Demo-Admin-2026!"}' | curl.exe -i -X POST "https://api-php-laravel.onrender.com/api/v1/login" -H "Accept: application/json" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+#### Usuarios
+
+##### Listar · `GET /users`
+
+Envía un GET a la colección de usuarios. La respuesta `200` contiene la lista en `data`.
+
+```powershell
+curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/users" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+```
+
+##### Crear · `POST /users`
+
+Envía el identificador, nombre, correo y contraseña como JSON. La respuesta `201` contiene el usuario creado en `data` con rol `MEMBER` y estado `PENDING`.
+
+```powershell
+'{"id":"fec5901b-9451-432d-a7e5-8bda06dcba04","name":"Ana Perez","email":"ana.perez@example.com","password":"Demo-Ana-2026!"}' | curl.exe -i -X POST "https://api-php-laravel.onrender.com/api/v1/users" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+##### Consultar · `GET /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+
+Coloca en la URL el ID del usuario creado. La respuesta `200` contiene su perfil en `data`.
+
+```powershell
+curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+```
+
+##### Actualizar con PUT · `PUT /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+
+Coloca el ID en la URL y envía el nuevo nombre y correo en el cuerpo. La respuesta `200` contiene el perfil actualizado.
+
+```powershell
+'{"name":"Ana Sofia Perez","email":"ana.sofia@example.com"}' | curl.exe -i -X PUT "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+##### Actualizar con PATCH · `PATCH /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+
+Con el token de un administrador, envía `status` con el valor `ACTIVE` para habilitar la cuenta. La respuesta `200` contiene el perfil actualizado.
+
+```powershell
+'{"status":"ACTIVE"}' | curl.exe -i -X PATCH "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+##### Eliminar · `DELETE /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+
+Con el token de un administrador, indica en la URL el ID del usuario de prueba que quieres eliminar. La respuesta `204` tiene el cuerpo vacío.
+
+```powershell
+curl.exe -i -X DELETE "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+```
+
+#### Calificaciones
+
+##### Listar · `GET /calificaciones`
+
+Envía un GET a la colección de calificaciones. La respuesta `200` contiene la lista en `data`.
+
+```powershell
+curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/calificaciones" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+```
+
+##### Crear · `POST /calificaciones`
+
+Envía un ID entero disponible y los ocho campos de la calificación como JSON. La respuesta `201` contiene el registro creado en `data`.
+
+```powershell
+'{"id":91001,"estudiante":"Lucia Torres","docente":"Mateo Rios","asignatura":"Bases de Datos","carrera":"Ingenieria de Sistemas","universidad":"Universidad Ejemplo","periodo":"2026-2","actividadEvaluada":"Primer parcial","nota":4.25}' | curl.exe -i -X POST "https://api-php-laravel.onrender.com/api/v1/calificaciones" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+##### Consultar · `GET /calificaciones/91001`
+
+Coloca en la URL el ID entero de la calificación creada. La respuesta `200` contiene la calificación en `data`.
+
+```powershell
+curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/calificaciones/91001" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+```
+
+##### Actualizar con PUT · `PUT /calificaciones/91001`
+
+Coloca el ID en la URL y envía los ocho campos en el cuerpo, incluida la nueva nota. La respuesta `200` contiene la calificación actualizada.
+
+```powershell
+'{"estudiante":"Lucia Torres","docente":"Mateo Rios","asignatura":"Bases de Datos","carrera":"Ingenieria de Sistemas","universidad":"Universidad Ejemplo","periodo":"2026-2","actividadEvaluada":"Primer parcial","nota":4.5}' | curl.exe -i -X PUT "https://api-php-laravel.onrender.com/api/v1/calificaciones/91001" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+##### Actualizar con PATCH · `PATCH /calificaciones/91001`
+
+Coloca el ID en la URL y envía de nuevo los ocho campos. Este ejemplo cambia la actividad evaluada y la nota. La respuesta `200` contiene la calificación actualizada.
+
+```powershell
+'{"estudiante":"Lucia Torres","docente":"Mateo Rios","asignatura":"Bases de Datos","carrera":"Ingenieria de Sistemas","universidad":"Universidad Ejemplo","periodo":"2026-2","actividadEvaluada":"Parcial con correccion","nota":4.75}' | curl.exe -i -X PATCH "https://api-php-laravel.onrender.com/api/v1/calificaciones/91001" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+##### Eliminar · `DELETE /calificaciones/91001`
+
+Indica en la URL el ID de la calificación de prueba que quieres eliminar. La respuesta `204` tiene el cuerpo vacío.
+
+```powershell
+curl.exe -i -X DELETE "https://api-php-laravel.onrender.com/api/v1/calificaciones/91001" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+```
+
+### 3. Cómo probarlos en Swagger
+
+1. Abre [Swagger UI](https://api-php-laravel.onrender.com/api/v1/docs).
+2. Expande `POST /login`, pulsa **Try it out**, introduce las credenciales y pulsa **Execute**.
+3. Pulsa **Authorize** y pega el valor de `access_token`. Swagger agrega el prefijo `Bearer`.
+4. Expande una operación de **Usuarios** o **Calificaciones** y pulsa **Try it out**. Copia el identificador en el parámetro de ruta y el JSON en **Request body** cuando corresponda.
+5. Pulsa **Execute** y compara **Server response** con la tabla. La sección **Curl** muestra el comando equivalente que generó Swagger.
+
+Si repites una creación con el mismo identificador puedes recibir `409`. Si consultas un registro después de eliminarlo, la respuesta esperada es `404`. Un token ausente, inválido o vencido devuelve `401`. Una nota fuera del rango permitido devuelve `422`.
+
+La definición local de Swagger está en [resources/openapi.json](resources/openapi.json).
 
 ## About Laravel
 
