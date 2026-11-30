@@ -92,21 +92,37 @@
       "post": {
         "tags": ["Usuarios"],
         "summary": "Registrar usuario",
-        "description": "El registro es público. El servidor genera un UUID v4 y lo devuelve en data.id. La cuenta se crea con rol MEMBER y estado PENDING.",
+        "description": "Registro público sin token. Envía name, email y password. El servidor genera un UUID v4 y lo devuelve en data.id. Si la solicitud incluye un id, el servidor lo ignora. Usa el identificador devuelto para consultar la cuenta o para que un administrador la active con PATCH /users/{user} y status ACTIVE. La cuenta queda en PENDING hasta su activación.",
         "security": [],
-        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateUser"}}}},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref":"#/components/schemas/CreateUser"},
+              "example": {"name":"Ana Pérez","email":"ana.perez@example.com","password":"ContraseñaDeEjemplo2026!"}
+            }
+          }
+        },
         "responses": {
           "201": {
-            "description": "Registro creado.",
+            "description": "Cuenta registrada con UUID v4, rol MEMBER y estado PENDING.",
             "content": {
               "application/json": {
-                "schema": {"type":"object","required":["data"],"properties":{"data":{"$ref":"#/components/schemas/User"}}}
+                "schema": {"type":"object","required":["data"],"properties":{"data":{"$ref":"#/components/schemas/RegisteredUser"}}},
+                "example": {
+                  "data": {"id":"fec5901b-9451-432d-a7e5-8bda06dcba04","name":"Ana Pérez","email":"ana.perez@example.com","role":"MEMBER","status":"PENDING"}
+                }
               }
             }
           },
           "409": {
             "description": "Correo ya registrado.",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+            "content": {
+              "application/json": {
+                "schema": {"$ref":"#/components/schemas/Error"},
+                "example": {"message":"El registro ya existe."}
+              }
+            }
           },
           "422": {
             "description": "Datos inválidos.",
@@ -120,7 +136,7 @@
       }
     },
     "/users/{user}": {
-      "parameters": [{"name":"user","in":"path","required":true,"schema":{"type":"string","minLength":1,"maxLength":100,"pattern":"^[^/\\u0000]+$","description":"Identificador de usuario en texto. Puede ser un UUID; el formato UUID es opcional.","example":"fec5901b-9451-432d-a7e5-8bda06dcba04"}}],
+      "parameters": [{"name":"user","in":"path","required":true,"description":"Usa el valor de data.id devuelto al registrar o consultar al usuario. Los registros nuevos reciben un UUID v4 y las cuentas existentes o creadas por consola pueden usar identificadores de texto.","schema":{"type":"string","minLength":1,"maxLength":100,"pattern":"^[^/\\u0000]+$","example":"fec5901b-9451-432d-a7e5-8bda06dcba04"}}],
       "get": {
         "tags": ["Usuarios"],
         "summary": "Consultar usuario",
@@ -496,6 +512,19 @@
           "role": {"type":"string","enum":["ADMIN","MEMBER","REVIEWER"]},
           "status": {"type":"string","enum":["ACTIVE","INACTIVE","PENDING","BLOCKED"]}
         }
+      },
+      "RegisteredUser": {
+        "allOf": [
+          {"$ref":"#/components/schemas/User"},
+          {
+            "type": "object",
+            "properties": {
+              "id": {"type":"string","format":"uuid","description":"UUID v4 generado por el servidor."},
+              "role": {"type":"string","enum":["MEMBER"]},
+              "status": {"type":"string","enum":["PENDING"]}
+            }
+          }
+        ]
       },
       "CalificacionInput": {
         "type": "object",
