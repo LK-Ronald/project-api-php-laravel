@@ -91,8 +91,9 @@
       },
       "post": {
         "tags": ["Usuarios"],
-        "summary": "Crear usuario",
-        "description": "La cuenta se crea con rol MEMBER y estado PENDING.",
+        "summary": "Registrar usuario",
+        "description": "El registro es público. La cuenta se crea con rol MEMBER y estado PENDING.",
+        "security": [],
         "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateUser"}}}},
         "responses": {
           "201": {
@@ -102,10 +103,6 @@
                 "schema": {"type":"object","required":["data"],"properties":{"data":{"$ref":"#/components/schemas/User"}}}
               }
             }
-          },
-          "401": {
-            "description": "Credenciales inválidas, cuenta no activa o token ausente, inválido o vencido.",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
           },
           "409": {
             "description": "Identificador o correo duplicado.",
