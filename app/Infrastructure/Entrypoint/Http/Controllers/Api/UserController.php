@@ -9,7 +9,6 @@ use App\Application\Ports\In\DeleteUserUseCase;
 use App\Application\Ports\In\GetAllUsersUseCase;
 use App\Application\Ports\In\GetUserByIdUseCase;
 use App\Application\Ports\In\UpdateUserUseCase;
-use App\Application\Services\Dto\Commands\CreateUserCommand;
 use App\Application\Services\Dto\Commands\DeleteUserCommand;
 use App\Application\Services\Dto\Commands\UpdateUserCommand;
 use App\Application\Services\Dto\Queries\GetAllUsersQuery;
@@ -17,6 +16,7 @@ use App\Application\Services\Dto\Queries\GetUserByIdQuery;
 use App\Domain\Enums\UserRoleEnum;
 use App\Domain\Enums\UserStatusEnum;
 use App\Infrastructure\Adapters\Persistence\Models\UserEloquentModel;
+use App\Infrastructure\Entrypoint\Http\Factories\UserRegistrationCommandFactory;
 use App\Infrastructure\Entrypoint\Http\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,18 +38,15 @@ final class UserController
         return new UserResource($users->execute(new GetUserByIdQuery($user)));
     }
 
-    public function store(Request $request, CreateUserUseCase $users): JsonResponse
+    public function store(Request $request, CreateUserUseCase $users, UserRegistrationCommandFactory $commands): JsonResponse
     {
         $data = Validator::make($request->post(), [
-            'id' => ['required', 'string', 'max:100', 'not_regex:~[/\x00]~'],
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'string', 'email', 'max:255'],
             'password' => ['required', 'string', 'regex:/\A[^\x00]{8,72}\z/'],
         ])->validate();
 
-        $created = $users->execute(new CreateUserCommand(
-            $data['id'], $data['name'], $data['email'], $data['password'], UserRoleEnum::MEMBER,
-        ));
+        $created = $users->execute($commands->make($data['name'], $data['email'], $data['password']));
 
         return (new UserResource($created))->response()->setStatusCode(201);
     }

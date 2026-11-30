@@ -92,7 +92,7 @@
       "post": {
         "tags": ["Usuarios"],
         "summary": "Registrar usuario",
-        "description": "El registro es público. La cuenta se crea con rol MEMBER y estado PENDING.",
+        "description": "El registro es público. El servidor genera un UUID v4 y lo devuelve en data.id. La cuenta se crea con rol MEMBER y estado PENDING.",
         "security": [],
         "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateUser"}}}},
         "responses": {
@@ -105,7 +105,7 @@
             }
           },
           "409": {
-            "description": "Identificador o correo duplicado.",
+            "description": "Correo ya registrado.",
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
           },
           "422": {
@@ -469,9 +469,8 @@
       },
       "CreateUser": {
         "type": "object",
-        "required": ["id","name","email","password"],
+        "required": ["name","email","password"],
         "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":100,"pattern":"^[^/\\u0000]+$","description":"Identificador de usuario en texto. Puede ser un UUID; el formato UUID es opcional.","example":"fec5901b-9451-432d-a7e5-8bda06dcba04"},
           "name": {"type":"string","maxLength":100,"minLength":3},
           "email": {"type":"string","maxLength":255,"format":"email"},
           "password": {"type":"string","maxLength":72,"format":"password","writeOnly":true,"description":"Entre 8 y 72 bytes, sin bytes nulos. El mínimo se aplica al valor sin espacios en los extremos."}
@@ -491,7 +490,7 @@
         "type": "object",
         "required": ["id","name","email","role","status"],
         "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":100,"pattern":"^[^/\\u0000]+$","description":"Identificador de usuario en texto. Puede ser un UUID; el formato UUID es opcional.","example":"fec5901b-9451-432d-a7e5-8bda06dcba04"},
+          "id": {"type":"string","minLength":1,"maxLength":100,"pattern":"^[^/\\u0000]+$","description":"UUID v4 generado para registros nuevos mediante la API. Las cuentas existentes y las creadas por consola pueden usar identificadores de texto.","example":"fec5901b-9451-432d-a7e5-8bda06dcba04"},
           "name": {"type":"string","maxLength":100,"minLength":3},
           "email": {"type":"string","maxLength":255,"format":"email"},
           "role": {"type":"string","enum":["ADMIN","MEMBER","REVIEWER"]},
