@@ -7,6 +7,22 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## API de usuarios y calificaciones
+
+Configura la conexión a la base de datos en `.env`. Si `APP_KEY` está vacía, ejecuta `php artisan key:generate`. Define `JWT_SECRET` en `.env` con un secreto aleatorio de al menos 32 bytes. Puedes generar uno con `php -r 'echo bin2hex(random_bytes(32));'`. Aplica el esquema y crea la primera cuenta administrativa desde una terminal interactiva.
+
+```sh
+php artisan migrate
+php artisan api:create-admin admin "Administrador inicial" admin@example.test
+php artisan serve
+```
+
+El comando pide la contraseña de forma oculta. Abre [Swagger UI](http://localhost:8000/api/v1/docs), ejecuta `POST /api/v1/login` con el correo y la contraseña, y pega el valor de `access_token` en **Authorize**. En otros clientes, envía `Authorization: Bearer <token>`. Por defecto, el JWT dura 15 minutos. `JWT_TTL` ajusta la duración en segundos. La [especificación OpenAPI](http://localhost:8000/api/v1/docs/openapi.json) incluye ejemplos de respuestas y los esquemas de las solicitudes.
+
+- Las cuentas se crean con `POST /api/v1/users` usando el token de una cuenta activa. Reciben el rol `MEMBER` y quedan en estado `PENDING`.
+- Un administrador activa la cuenta con `PATCH /api/v1/users/{user}` y el cuerpo `{"status":"ACTIVE"}`. También puede cambiar su rol o eliminarla.
+- Cualquier cuenta activa puede listar, consultar, crear, actualizar y eliminar calificaciones.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
