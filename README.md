@@ -21,12 +21,12 @@ El comando pide la contraseña de forma oculta. Los ejemplos siguientes apuntan 
 
 ### 1. Estructura de las operaciones
 
-Las rutas se agregan a la URL base de la API, que termina en `/api/v1`. Todos los comandos de usuarios y calificaciones envían `Authorization: Bearer <JWT>` y `Accept: application/json`. Las operaciones con cuerpo también envían `Content-Type: application/json`.
+Las rutas se agregan a la URL base de la API, que termina en `/api/v1`. El registro (`POST /users`), el inicio de sesión (`POST /login`) y la documentación son públicos. Para consultar o modificar usuarios, gestionar calificaciones y consultar el estado de la API, envía `Authorization: Bearer <JWT>` con el token de una cuenta activa. Los ejemplos de la API JSON usan `Accept: application/json` y las solicitudes con cuerpo también envían `Content-Type: application/json`.
 
 | Entidad | Operación | Método y ruta | Cuerpo JSON | Respuesta |
 | --- | --- | --- | --- | --- |
 | Usuarios | Listar | `GET /users` | — | `200`, lista en `data` |
-| Usuarios | Crear | `POST /users` | `id`, `name`, `email`, `password` | `201`, objeto en `data` |
+| Usuarios | Registrar (público) | `POST /users` | `id`, `name`, `email`, `password` | `201`, objeto en `data` |
 | Usuarios | Consultar | `GET /users/{user}` | — | `200`, objeto en `data` |
 | Usuarios | Actualizar | `PUT /users/{user}` | Campos de usuario a modificar | `200`, objeto en `data` |
 | Usuarios | Actualizar | `PATCH /users/{user}` | Campos de usuario a modificar | `200`, objeto en `data` |
@@ -37,6 +37,10 @@ Las rutas se agregan a la URL base de la API, que termina en `/api/v1`. Todos lo
 | Calificaciones | Actualizar | `PUT /calificaciones/{calificacion}` | Todos los campos de la calificación excepto `id` | `200`, objeto en `data` |
 | Calificaciones | Actualizar | `PATCH /calificaciones/{calificacion}` | Todos los campos de la calificación excepto `id` | `200`, objeto en `data` |
 | Calificaciones | Eliminar | `DELETE /calificaciones/{calificacion}` | — | `204`, sin cuerpo |
+| Autenticación | Iniciar sesión (público) | `POST /login` | `email`, `password` | `200`, token Bearer y duración |
+| Estado | Consultar con JWT | `GET /health` | — | `200`, `{"status":"ok"}` |
+| Documentación | Abrir Swagger (público) | `GET /docs` | — | `200`, interfaz Swagger UI |
+| Documentación | Consultar OpenAPI (público) | `GET /docs/openapi.json` | — | `200`, especificación JSON |
 
 - **Usuarios.** `{user}` es el identificador de texto del usuario (de 1 a 100 caracteres, sin barras ni caracteres nulos). Los ejemplos usan un UUID válido. `PUT` y `PATCH` aceptan `name`, `email` y `password`. El titular puede editar su propio perfil. Un administrador puede editar cualquier perfil, cambiar `role` o `status` y eliminar usuarios.
 - **Calificaciones.** `{calificacion}` es un entero no negativo. Los campos obligatorios de creación y actualización son `estudiante`, `docente`, `asignatura`, `carrera`, `universidad`, `periodo`, `actividadEvaluada` y `nota`. Los campos distintos de la nota y el identificador son cadenas. Estudiante y docente requieren al menos 3 bytes después de quitar espacios de los extremos. El período requiere de 1 a 20 caracteres. La nota es un número de 0 a 5 con hasta dos decimales. En la creación también se envía `id`.
@@ -47,7 +51,7 @@ Ejecuta los comandos en PowerShell. Prueba cada entidad de arriba abajo para tra
 
 #### Obtener el JWT
 
-Sustituye el correo y la contraseña ficticios por las credenciales de esa cuenta. La respuesta `200` incluye `access_token` y `expires_in`, la duración del token en segundos.
+Sustituye el correo y la contraseña ficticios por las credenciales de una cuenta activa. La respuesta `200` incluye `access_token`, `token_type` y `expires_in`, la duración del token en segundos. El valor predeterminado es 900 segundos y se configura con `JWT_TTL`.
 
 ```powershell
 '{"email":"admin@example.com","password":"Demo-Admin-2026!"}' | curl.exe -i -X POST "https://api-php-laravel.onrender.com/api/v1/login" -H "Accept: application/json" -H "Content-Type: application/json" --data-binary "@-"
@@ -63,12 +67,12 @@ Envía un GET a la colección de usuarios. La respuesta `200` contiene la lista 
 curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/users" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
 ```
 
-##### Crear · `POST /users`
+##### Registrar · `POST /users`
 
-Envía el identificador, nombre, correo y contraseña como JSON. La respuesta `201` contiene el usuario creado en `data` con rol `MEMBER` y estado `PENDING`.
+Envía el identificador, nombre, correo y contraseña como JSON. Puedes registrarte sin cuenta previa y sin JWT. La respuesta `201` contiene el usuario creado en `data` con rol `MEMBER` y estado `PENDING`. Si el correo o el identificador ya existe, la API devuelve `409`.
 
 ```powershell
-'{"id":"fec5901b-9451-432d-a7e5-8bda06dcba04","name":"Ana Perez","email":"ana.perez@example.com","password":"Demo-Ana-2026!"}' | curl.exe -i -X POST "https://api-php-laravel.onrender.com/api/v1/users" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+'{"id":"fec5901b-9451-432d-a7e5-8bda06dcba04","name":"Ana Perez","email":"ana.perez@example.com","password":"Demo-Ana-2026!"}' | curl.exe -i -X POST "https://api-php-laravel.onrender.com/api/v1/users" -H "Accept: application/json" -H "Content-Type: application/json" --data-binary "@-"
 ```
 
 ##### Consultar · `GET /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
@@ -89,7 +93,7 @@ Coloca el ID en la URL y envía el nuevo nombre y correo en el cuerpo. La respue
 
 ##### Actualizar con PATCH · `PATCH /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
 
-Con el token de un administrador, envía `status` con el valor `ACTIVE` para habilitar la cuenta. La respuesta `200` contiene el perfil actualizado.
+Con el token de un administrador, envía `status` con el valor `ACTIVE` para habilitar la cuenta. La respuesta `200` contiene el perfil actualizado. Desde ese momento, el usuario puede iniciar sesión con su propio correo y contraseña.
 
 ```powershell
 '{"status":"ACTIVE"}' | curl.exe -i -X PATCH "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
@@ -156,12 +160,12 @@ curl.exe -i -X DELETE "https://api-php-laravel.onrender.com/api/v1/calificacione
 ### 3. Cómo probarlos en Swagger
 
 1. Abre [Swagger UI](https://api-php-laravel.onrender.com/api/v1/docs).
-2. Expande `POST /login`, pulsa **Try it out**, introduce las credenciales y pulsa **Execute**.
-3. Pulsa **Authorize** y pega el valor de `access_token`. Swagger agrega el prefijo `Bearer`.
-4. Expande una operación de **Usuarios** o **Calificaciones** y pulsa **Try it out**. Copia el identificador en el parámetro de ruta y el JSON en **Request body** cuando corresponda.
-5. Pulsa **Execute** y compara **Server response** con la tabla. La sección **Curl** muestra el comando equivalente que generó Swagger.
+2. Para registrar una cuenta, expande `POST /users`, pulsa **Try it out**, completa el JSON y pulsa **Execute**. La cuenta queda en `PENDING`.
+3. Para activar la cuenta, usa `POST /login` con credenciales de administrador. Pulsa **Authorize**, pega el `access_token` y ejecuta `PATCH /users/{user}` con el identificador de la cuenta y el cuerpo `{"status":"ACTIVE"}`.
+4. Inicia sesión con la cuenta que quieras usar y actualiza su token en **Authorize**. Swagger agrega el prefijo `Bearer`.
+5. Expande la operación que quieras probar, pulsa **Try it out** y completa los parámetros. Pulsa **Execute** y compara **Server response** con la tabla. La sección **Curl** muestra el comando equivalente.
 
-Si repites una creación con el mismo identificador puedes recibir `409`. Si consultas un registro después de eliminarlo, la respuesta esperada es `404`. Un token ausente, inválido o vencido devuelve `401`. Una nota fuera del rango permitido devuelve `422`.
+Las rutas protegidas devuelven `401` si el token falta, es inválido o venció. El inicio de sesión también devuelve `401` si las credenciales son incorrectas o la cuenta sigue en `PENDING`. Una cuenta activa sin el permiso requerido recibe `403`. Un registro inexistente devuelve `404`, y una solicitud con datos inválidos devuelve `422`.
 
 La definición local de Swagger está en [resources/openapi.json](resources/openapi.json).
 
