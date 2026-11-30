@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Application\Ports\In\GetAllUsersUseCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
@@ -46,35 +47,38 @@ final class ApiTest extends TestCase
     {
         $this->assertDatabaseEmpty('users');
 
-        $this->postJson('/api/v1/users', $this->memberData() + ['role' => 'ADMIN', 'status' => 'ACTIVE'])
+        $id = $this->postJson('/api/v1/users', $this->memberData() + ['role' => 'ADMIN', 'status' => 'ACTIVE'])
             ->assertCreated()
             ->assertJsonPath('data.role', 'MEMBER')
             ->assertJsonPath('data.status', 'PENDING')
-            ->assertJsonMissingPath('data.password');
+            ->assertJsonMissingPath('data.password')
+            ->json('data.id');
 
-        $this->assertDatabaseHas('users', ['id' => 'member', 'role' => 'MEMBER', 'status' => 'PENDING']);
+        $this->assertTrue(Str::isUuid($id, 4));
+        $this->assertDatabaseHas('users', ['id' => $id, 'role' => 'MEMBER', 'status' => 'PENDING']);
         $this->postJson('/api/v1/users', $this->memberData())->assertConflict();
     }
 
     public function test_admin_activates_changes_role_and_deletes_account(): void
     {
         $adminToken = $this->adminToken();
-        $this->postJson('/api/v1/users', $this->memberData() + ['role' => 'ADMIN', 'status' => 'ACTIVE'], $this->bearer($adminToken))
+        $id = $this->postJson('/api/v1/users', $this->memberData(), $this->bearer($adminToken))
             ->assertCreated()
             ->assertJsonPath('data.role', 'MEMBER')
             ->assertJsonPath('data.status', 'PENDING')
-            ->assertJsonMissingPath('data.password');
+            ->assertJsonMissingPath('data.password')
+            ->json('data.id');
 
         $this->postJson('/api/v1/users', $this->memberData(), $this->bearer($adminToken))->assertConflict();
         $this->postJson('/api/v1/login', ['email' => 'member@example.test', 'password' => self::PASSWORD])->assertUnauthorized();
 
-        $this->patchJson('/api/v1/users/member', ['status' => 'ACTIVE', 'role' => 'REVIEWER'], $this->bearer($adminToken))
+        $this->patchJson('/api/v1/users/'.$id, ['status' => 'ACTIVE', 'role' => 'REVIEWER'], $this->bearer($adminToken))
             ->assertOk()->assertJsonPath('data.role', 'REVIEWER')->assertJsonPath('data.status', 'ACTIVE');
         $memberToken = $this->login('member@example.test');
-        $this->getJson('/api/v1/users/member', $this->bearer($memberToken))->assertOk()->assertJsonMissingPath('data.password');
+        $this->getJson('/api/v1/users/'.$id, $this->bearer($memberToken))->assertOk()->assertJsonMissingPath('data.password');
         $this->getJson('/api/v1/users', $this->bearer($adminToken))->assertOk()->assertJsonCount(2, 'data');
-        $this->deleteJson('/api/v1/users/member', [], $this->bearer($adminToken))->assertNoContent();
-        $this->assertDatabaseMissing('users', ['id' => 'member']);
+        $this->deleteJson('/api/v1/users/'.$id, [], $this->bearer($adminToken))->assertNoContent();
+        $this->assertDatabaseMissing('users', ['id' => $id]);
         $this->getJson('/api/v1/users', $this->bearer($memberToken))->assertUnauthorized();
     }
 
@@ -82,35 +86,35 @@ final class ApiTest extends TestCase
     #[TestWith(['REVIEWER'])]
     public function test_regular_users_cannot_change_role_status_or_delete_accounts(string $role): void
     {
-        $token = $this->activeMemberToken($role);
+        ['id' => $id, 'token' => $token] = $this->activeMember($role);
         $headers = $this->bearer($token);
 
-        $this->patchJson('/api/v1/users/member', ['role' => 'ADMIN'], $headers)->assertForbidden();
-        $this->patchJson('/api/v1/users/member', ['status' => 'ACTIVE'], $headers)->assertForbidden();
+        $this->patchJson('/api/v1/users/'.$id, ['role' => 'ADMIN'], $headers)->assertForbidden();
+        $this->patchJson('/api/v1/users/'.$id, ['status' => 'ACTIVE'], $headers)->assertForbidden();
         $this->patchJson('/api/v1/users/admin', ['password' => self::PASSWORD], $headers)->assertForbidden();
         $this->deleteJson('/api/v1/users/admin', [], $headers)->assertForbidden();
-        $this->patchJson('/api/v1/users/member', ['name' => 'Nombre actualizado'], $headers)
+        $this->patchJson('/api/v1/users/'.$id, ['name' => 'Nombre actualizado'], $headers)
             ->assertOk()->assertJsonPath('data.role', $role);
-        $this->assertDatabaseHas('users', ['id' => 'member', 'role' => $role, 'name' => 'Nombre actualizado']);
+        $this->assertDatabaseHas('users', ['id' => $id, 'role' => $role, 'name' => 'Nombre actualizado']);
     }
 
     public function test_password_change_invalidates_existing_token(): void
     {
-        $token = $this->activeMemberToken();
-        $this->patchJson('/api/v1/users/member', ['password' => 'another-password-834'], $this->bearer($token))->assertOk();
+        ['id' => $id, 'token' => $token] = $this->activeMember();
+        $this->patchJson('/api/v1/users/'.$id, ['password' => 'another-password-834'], $this->bearer($token))->assertOk();
         $this->getJson('/api/v1/users', $this->bearer($token))->assertUnauthorized();
     }
 
     public function test_api_rejects_invalid_expired_and_blocked_tokens(): void
     {
         $adminToken = $this->adminToken();
-        $memberToken = $this->activeMemberToken(adminToken: $adminToken);
+        ['id' => $id, 'token' => $memberToken] = $this->activeMember(adminToken: $adminToken);
         $this->getJson('/api/v1/calificaciones', $this->bearer($memberToken.'a'))->assertUnauthorized();
         $this->travel(15)->minutes();
         $this->getJson('/api/v1/calificaciones', $this->bearer($memberToken))->assertUnauthorized();
         $this->travelBack();
 
-        $this->patchJson('/api/v1/users/member', ['status' => 'BLOCKED'], $this->bearer($adminToken))->assertOk();
+        $this->patchJson('/api/v1/users/'.$id, ['status' => 'BLOCKED'], $this->bearer($adminToken))->assertOk();
         $this->getJson('/api/v1/calificaciones', $this->bearer($memberToken))->assertUnauthorized();
     }
 
@@ -133,7 +137,7 @@ final class ApiTest extends TestCase
 
     public function test_authenticated_member_can_manage_calificaciones(): void
     {
-        $headers = $this->bearer($this->activeMemberToken());
+        $headers = $this->bearer($this->activeMember()['token']);
         $grade = $this->gradeData();
 
         $this->postJson('/api/v1/calificaciones', array_replace($grade, ['nota' => 5.1]), $headers)
@@ -165,21 +169,34 @@ final class ApiTest extends TestCase
         }
     }
 
-    public function test_user_writes_validate_input_and_check_unique_email_and_id(): void
+    public function test_user_writes_validate_input_and_check_unique_email(): void
     {
         $headers = $this->bearer($this->adminToken());
         $this->postJson('/api/v1/users')
-            ->assertUnprocessable()->assertJsonValidationErrors(['id', 'name', 'email', 'password']);
-        $this->postJson('/api/v1/users', $this->memberData(), $headers)->assertCreated();
-        $this->postJson('/api/v1/users', array_replace($this->memberData(), ['email' => 'other@example.test']), $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'email', 'password'])
+            ->assertJsonMissingPath('errors.id');
+        $id = $this->postJson('/api/v1/users', $this->memberData(), $headers)->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/users', $this->memberData(), $headers)
             ->assertConflict()->assertExactJson(['message' => 'El registro ya existe.']);
-        $this->putJson('/api/v1/users/member', ['status' => 'UNKNOWN', 'role' => 'UNKNOWN', 'password' => 'short'], $headers)
+        $this->putJson('/api/v1/users/'.$id, ['status' => 'UNKNOWN', 'role' => 'UNKNOWN', 'password' => 'short'], $headers)
             ->assertUnprocessable()->assertJsonValidationErrors(['status', 'role', 'password']);
-        $this->putJson('/api/v1/users/member', ['email' => 'admin@example.test'], $headers)
+        $this->putJson('/api/v1/users/'.$id, ['email' => 'admin@example.test'], $headers)
             ->assertConflict()->assertExactJson(['message' => 'El registro ya existe.']);
-        $this->putJson('/api/v1/users/member', ['email' => 'updated@example.test'], $headers)
+        $this->putJson('/api/v1/users/'.$id, ['email' => 'updated@example.test'], $headers)
             ->assertOk()->assertJsonPath('data.email', 'updated@example.test');
-        $this->assertDatabaseHas('users', ['id' => 'member', 'email' => 'updated@example.test', 'role' => 'MEMBER']);
+        $this->assertDatabaseHas('users', ['id' => $id, 'email' => 'updated@example.test', 'role' => 'MEMBER']);
+    }
+
+    public function test_guest_registration_ignores_a_supplied_id(): void
+    {
+        $suppliedId = (string) Str::uuid();
+        $id = $this->postJson('/api/v1/users', $this->memberData() + ['id' => $suppliedId])
+            ->assertCreated()->json('data.id');
+
+        $this->assertTrue(Str::isUuid($id, 4));
+        $this->assertNotSame($suppliedId, $id);
+        $this->assertDatabaseHas('users', ['id' => $id]);
+        $this->assertDatabaseMissing('users', ['id' => $suppliedId]);
     }
 
     public function test_missing_users_and_calificaciones_return_404(): void
@@ -308,13 +325,14 @@ final class ApiTest extends TestCase
         return $this->login('admin@example.test');
     }
 
-    private function activeMemberToken(string $role = 'MEMBER', ?string $adminToken = null): string
+    /** @return array{id: string, token: string} */
+    private function activeMember(string $role = 'MEMBER', ?string $adminToken = null): array
     {
         $headers = $this->bearer($adminToken ?? $this->adminToken());
-        $this->postJson('/api/v1/users', $this->memberData(), $headers)->assertCreated();
-        $this->patchJson('/api/v1/users/member', ['role' => $role, 'status' => 'ACTIVE'], $headers)->assertOk();
+        $id = $this->postJson('/api/v1/users', $this->memberData())->assertCreated()->json('data.id');
+        $this->patchJson('/api/v1/users/'.$id, ['role' => $role, 'status' => 'ACTIVE'], $headers)->assertOk();
 
-        return $this->login('member@example.test');
+        return ['id' => $id, 'token' => $this->login('member@example.test')];
     }
 
     private function login(string $email, int $lifetime = 900): string
@@ -329,10 +347,10 @@ final class ApiTest extends TestCase
         return ['Authorization' => 'Bearer '.$token];
     }
 
-    /** @return array{id: string, name: string, email: string, password: string} */
+    /** @return array{name: string, email: string, password: string} */
     private function memberData(): array
     {
-        return ['id' => 'member', 'name' => 'Member Test', 'email' => 'member@example.test', 'password' => self::PASSWORD];
+        return ['name' => 'Member Test', 'email' => 'member@example.test', 'password' => self::PASSWORD];
     }
 
     /** @return array<string, int|float|string> */
