@@ -17,10 +17,11 @@ Route::prefix('v1')->group(function (): void {
     ))->name('api.openapi');
 
     Route::post('login', LoginController::class)->middleware('throttle:login');
+    Route::post('users', [UserController::class, 'store'])->name('users.store');
 
     Route::middleware(AuthenticateJwt::class)->group(function (): void {
         Route::get('health', fn () => response()->json(['status' => 'ok']));
-        Route::apiResource('users', UserController::class);
+        Route::apiResource('users', UserController::class)->except('store');
         Route::apiResource('calificaciones', CalificacionController::class)
             ->parameters(['calificaciones' => 'calificacion']);
     });
