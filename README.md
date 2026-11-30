@@ -26,7 +26,7 @@ Las rutas se agregan a la URL base de la API, que termina en `/api/v1`. El regis
 | Entidad | Operación | Método y ruta | Cuerpo JSON | Respuesta |
 | --- | --- | --- | --- | --- |
 | Usuarios | Listar | `GET /users` | — | `200`, lista en `data` |
-| Usuarios | Registrar (público) | `POST /users` | `id`, `name`, `email`, `password` | `201`, objeto en `data` |
+| Usuarios | Registrar (público) | `POST /users` | `name`, `email`, `password` | `201`, objeto en `data` |
 | Usuarios | Consultar | `GET /users/{user}` | — | `200`, objeto en `data` |
 | Usuarios | Actualizar | `PUT /users/{user}` | Campos de usuario a modificar | `200`, objeto en `data` |
 | Usuarios | Actualizar | `PATCH /users/{user}` | Campos de usuario a modificar | `200`, objeto en `data` |
@@ -42,7 +42,7 @@ Las rutas se agregan a la URL base de la API, que termina en `/api/v1`. El regis
 | Documentación | Abrir Swagger (público) | `GET /docs` | — | `200`, interfaz Swagger UI |
 | Documentación | Consultar OpenAPI (público) | `GET /docs/openapi.json` | — | `200`, especificación JSON |
 
-- **Usuarios.** `{user}` es el identificador de texto del usuario (de 1 a 100 caracteres, sin barras ni caracteres nulos). Los ejemplos usan un UUID válido. `PUT` y `PATCH` aceptan `name`, `email` y `password`. El titular puede editar su propio perfil. Un administrador puede editar cualquier perfil, cambiar `role` o `status` y eliminar usuarios.
+- **Usuarios.** `{user}` es el identificador de texto del usuario (de 1 a 100 caracteres, sin barras ni caracteres nulos). El registro público genera un UUID v4 y lo devuelve en `data.id`. Las cuentas existentes y las creadas por consola pueden tener identificadores de texto. `PUT` y `PATCH` aceptan `name`, `email` y `password`. El titular puede editar su propio perfil. Un administrador puede editar cualquier perfil, cambiar `role` o `status` y eliminar usuarios.
 - **Calificaciones.** `{calificacion}` es un entero no negativo. Los campos obligatorios de creación y actualización son `estudiante`, `docente`, `asignatura`, `carrera`, `universidad`, `periodo`, `actividadEvaluada` y `nota`. Los campos distintos de la nota y el identificador son cadenas. Estudiante y docente requieren al menos 3 bytes después de quitar espacios de los extremos. El período requiere de 1 a 20 caracteres. La nota es un número de 0 a 5 con hasta dos decimales. En la creación también se envía `id`.
 
 ### 2. Ejemplos en cURL
@@ -69,42 +69,43 @@ curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/users" -H "Accep
 
 ##### Registrar · `POST /users`
 
-Envía el identificador, nombre, correo y contraseña como JSON. Puedes registrarte sin cuenta previa y sin JWT. La respuesta `201` contiene el usuario creado en `data` con rol `MEMBER` y estado `PENDING`. Si el correo o el identificador ya existe, la API devuelve `409`.
+Envía el nombre, el correo y la contraseña como JSON. Puedes registrarte sin cuenta previa y sin JWT. La respuesta `201` contiene el UUID v4 en `data.id`, el rol `MEMBER` y el estado `PENDING`. Si el correo ya existe, la API devuelve `409`. Guarda el ID de la respuesta para los ejemplos siguientes.
 
 ```powershell
-'{"id":"fec5901b-9451-432d-a7e5-8bda06dcba04","name":"Ana Perez","email":"ana.perez@example.com","password":"Demo-Ana-2026!"}' | curl.exe -i -X POST "https://api-php-laravel.onrender.com/api/v1/users" -H "Accept: application/json" -H "Content-Type: application/json" --data-binary "@-"
+$registro = '{"name":"Ana Perez","email":"ana.perez@example.com","password":"Demo-Ana-2026!"}' | curl.exe --silent --show-error --fail -X POST "https://api-php-laravel.onrender.com/api/v1/users" -H "Accept: application/json" -H "Content-Type: application/json" --data-binary "@-"
+$userId = ($registro | ConvertFrom-Json).data.id
 ```
 
-##### Consultar · `GET /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+##### Consultar · `GET /users/{user}`
 
 Coloca en la URL el ID del usuario creado. La respuesta `200` contiene su perfil en `data`.
 
 ```powershell
-curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+curl.exe -i -X GET "https://api-php-laravel.onrender.com/api/v1/users/$userId" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
 ```
 
-##### Actualizar con PUT · `PUT /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+##### Actualizar con PUT · `PUT /users/{user}`
 
 Coloca el ID en la URL y envía el nuevo nombre y correo en el cuerpo. La respuesta `200` contiene el perfil actualizado.
 
 ```powershell
-'{"name":"Ana Sofia Perez","email":"ana.sofia@example.com"}' | curl.exe -i -X PUT "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+'{"name":"Ana Sofia Perez","email":"ana.sofia@example.com"}' | curl.exe -i -X PUT "https://api-php-laravel.onrender.com/api/v1/users/$userId" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
 ```
 
-##### Actualizar con PATCH · `PATCH /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+##### Actualizar con PATCH · `PATCH /users/{user}`
 
 Con el token de un administrador, envía `status` con el valor `ACTIVE` para habilitar la cuenta. La respuesta `200` contiene el perfil actualizado. Desde ese momento, el usuario puede iniciar sesión con su propio correo y contraseña.
 
 ```powershell
-'{"status":"ACTIVE"}' | curl.exe -i -X PATCH "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
+'{"status":"ACTIVE"}' | curl.exe -i -X PATCH "https://api-php-laravel.onrender.com/api/v1/users/$userId" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT" -H "Content-Type: application/json" --data-binary "@-"
 ```
 
-##### Eliminar · `DELETE /users/fec5901b-9451-432d-a7e5-8bda06dcba04`
+##### Eliminar · `DELETE /users/{user}`
 
 Con el token de un administrador, indica en la URL el ID del usuario de prueba que quieres eliminar. La respuesta `204` tiene el cuerpo vacío.
 
 ```powershell
-curl.exe -i -X DELETE "https://api-php-laravel.onrender.com/api/v1/users/fec5901b-9451-432d-a7e5-8bda06dcba04" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
+curl.exe -i -X DELETE "https://api-php-laravel.onrender.com/api/v1/users/$userId" -H "Accept: application/json" -H "Authorization: Bearer PEGA_AQUI_EL_JWT"
 ```
 
 #### Calificaciones
@@ -160,7 +161,7 @@ curl.exe -i -X DELETE "https://api-php-laravel.onrender.com/api/v1/calificacione
 ### 3. Cómo probarlos en Swagger
 
 1. Abre [Swagger UI](https://api-php-laravel.onrender.com/api/v1/docs).
-2. Para registrar una cuenta, expande `POST /users`, pulsa **Try it out**, completa el JSON y pulsa **Execute**. La cuenta queda en `PENDING`.
+2. Para registrar una cuenta, expande `POST /users`, pulsa **Try it out**, completa el JSON y pulsa **Execute**. Copia el UUID de `data.id`. La cuenta queda en `PENDING`.
 3. Para activar la cuenta, usa `POST /login` con credenciales de administrador. Pulsa **Authorize**, pega el `access_token` y ejecuta `PATCH /users/{user}` con el identificador de la cuenta y el cuerpo `{"status":"ACTIVE"}`.
 4. Inicia sesión con la cuenta que quieras usar y actualiza su token en **Authorize**. Swagger agrega el prefijo `Bearer`.
 5. Expande la operación que quieras probar, pulsa **Try it out** y completa los parámetros. Pulsa **Execute** y compara **Server response** con la tabla. La sección **Curl** muestra el comando equivalente.
